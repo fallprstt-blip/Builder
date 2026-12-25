@@ -1,0 +1,94 @@
+# ============================================================================
+# Dibuat otomatis oleh Panelku Builder - JANGAN diedit manual.
+# File ini ditimpa setiap panel dijalankan. Ubah lewat config.js panel, bukan di sini.
+# ============================================================================
+name: "Panelku regular"
+run-name: "panel ${{ inputs.job_id }}#${{ inputs.attempt }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: 'ID job di panel'
+        required: true
+        type: string
+      attempt:
+        description: 'Percobaan ke-'
+        required: false
+        default: '1'
+        type: string
+      mode:
+        description: 'release atau debug'
+        required: false
+        default: 'release'
+        type: string
+      flutter_version:
+        description: 'Versi Flutter (kosong = terbaru)'
+        required: false
+        default: ''
+        type: string
+      flutter_channel:
+        description: 'stable | beta | master'
+        required: false
+        default: 'stable'
+        type: string
+      jdk_version:
+        description: 'Versi JDK'
+        required: false
+        default: '17'
+        type: string
+
+# token bawaan hanya boleh membaca repo: kode project yang dibuild tidak bisa menulis ke repo ini
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    env:
+      CI: 'true'
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      PUB_ENVIRONMENT: panelku
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Unpack project
+        run: node .panel/runner.mjs unpack
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.jdk_version }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ inputs.flutter_channel }}
+          flutter-version: ${{ inputs.flutter_version || 'any' }}
+          cache: true
+
+      - name: Prepare project
+        run: node .panel/runner.mjs prepare
+
+      - name: Pub get
+        run: node .panel/runner.mjs pubget
+
+      - name: Build APK
+        run: node .panel/runner.mjs build
+
+      - name: Collect APK
+        run: node .panel/runner.mjs collect
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: apk-${{ inputs.job_id }}-${{ inputs.attempt }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
